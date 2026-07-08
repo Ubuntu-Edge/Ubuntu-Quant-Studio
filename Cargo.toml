@@ -1,6 +1,6 @@
 [package]
-name = "--app-name"   # ❌ This is breaking the compiler
-version = "0.0.0"
-description = "A Tauri App"
-authors = ["you"]
+name = "llama_quant_studio"   #  Fixed! (using underscores)
+version = "0.1.0"
+description = "Llama Quant Studio Core Engine"
+authors = ["Ibrahim Fadhili"]
 edition = "2021"
