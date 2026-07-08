@@ -1,0 +1,6 @@
+[package]
+name = "--app-name"   # ❌ This is breaking the compiler
+version = "0.0.0"
+description = "A Tauri App"
+authors = ["you"]
+edition = "2021"
