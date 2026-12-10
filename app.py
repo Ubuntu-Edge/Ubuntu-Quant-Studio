@@ -20,6 +20,7 @@ pre{background:#eee;padding:10px;white-space:pre-wrap}
 <label>Model</label><select id="model"></select>
 <label>Quantization level (smaller number = smaller file, lower quality)</label><select id="level"></select>
 <small id="hint"></small>
+<p id="warn" style="color:#b00020"></p>
 <button id="show">Show command</button>
 <button id="run">Quantize</button>
 <pre id="out"></pre>
@@ -27,11 +28,18 @@ pre{background:#eee;padding:10px;white-space:pre-wrap}
 const HELP = {Q8_0:'Largest. Closest to the original.', Q6_K:'Large. Very close to the original.', Q5_K_M:'Good quality, a bit smaller.', Q4_K_M:'The usual balance of size and quality. Start here.', Q3_K_M:'Smaller. Some quality loss.', Q3_K_S:'Smaller still. More quality loss.', Q2_K:'Smallest. Noticeable quality loss.'};
 function outName(){ return model.value.replace('.gguf','') + '-' + level.value + '.gguf'; }
 level.onchange = () => { hint.textContent = HELP[level.value] || ''; };
+function checkSource(){
+  const n = model.value.toLowerCase();
+  const tagged = /q[2-7][_k]|iq/.test(n);
+  const full = !tagged && /f16|fp16|bf16|f32|q8_0/.test(n);
+  warn.textContent = full ? '' : 'Warning: this file looks already compressed. Shrinking it again loses extra quality and may be refused. Start from a full-size F16, BF16 or Q8_0 file when you can.';
+}
+model.onchange = checkSource;
 fetch('/api/info').then(r=>r.json()).then(info=>{
   info.models.forEach(m=>model.add(new Option(m.name+' ('+m.mb+' MB)', m.name)));
   info.levels.forEach(l=>level.add(new Option(l, l)));
   window.llamaDir = info.llama_dir;
-  level.value = 'Q4_K_M'; level.onchange();
+  level.value = 'Q4_K_M'; level.onchange(); checkSource();
   if (!info.llama_ok) {
     setup.style.display = 'block';
     setup.innerHTML = '<b>Setup needed:</b> llama.cpp was not found in ' + info.llama_dir + '. Quant Studio needs it to do the work. Download the Windows CPU build from <a href="https://github.com/ggml-org/llama.cpp/releases" target="_blank">the llama.cpp releases page</a> (look for "win" and "cpu"), extract it to that folder, then refresh this page.';
@@ -89,7 +97,7 @@ class H(BaseHTTPRequestHandler):
         out_name = req["model"].replace(".gguf", "") + "-" + req["level"] + ".gguf"
         dst = MODELS_DIR + "/" + out_name
         if os.path.exists(dst):
-            msg = out_name + " already exists. Nothing was changed."
+            msg = out_name + " already exists. Nothing was changed.\nLocation: " + os.path.normpath(dst)
         else:
             t0 = time.time()
             p = subprocess.run([LLAMA_DIR + "/llama-quantize.exe", src, dst, req["level"]],
@@ -97,7 +105,7 @@ class H(BaseHTTPRequestHandler):
             took = round(time.time() - t0)
             if p.returncode == 0 and os.path.exists(dst):
                 mb = round(os.path.getsize(dst) / 1048576)
-                msg = "Done in " + str(took) + "s. Wrote " + out_name + " (" + str(mb) + " MB)."
+                msg = "Done in " + str(took) + "s. Wrote " + out_name + " (" + str(mb) + " MB).\nSaved to: " + os.path.normpath(dst)
             else:
                 msg = "Failed (exit " + str(p.returncode) + "):\n" + (p.stdout + p.stderr)[-800:]
         self._send(json.dumps({"message": msg}), "application/json")
