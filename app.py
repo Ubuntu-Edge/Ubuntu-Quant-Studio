@@ -42,7 +42,8 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/api/info":
             models = [{"name": os.path.basename(f),
                        "mb": round(os.path.getsize(f) / 1048576)}
-                      for f in sorted(glob.glob(MODELS_DIR + "/*.gguf"))]
+                      for f in sorted(glob.glob(MODELS_DIR + "/*.gguf"))
+                      if not os.path.basename(f).startswith("imatrix")]
             self._send(json.dumps({"models": models, "levels": LEVELS,
                                    "llama_dir": LLAMA_DIR}), "application/json")
         else:
