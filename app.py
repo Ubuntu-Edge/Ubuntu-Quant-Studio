@@ -8,9 +8,24 @@ LEVELS = ["Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "Q3_K_M", "Q3_K_S", "Q2_K"]
 PAGE = """<!doctype html>
 <html><head><meta charset="utf-8"><title>Quant Studio</title>
 <style>
-body{font-family:system-ui,sans-serif;max-width:600px;margin:40px auto;padding:0 16px}
-select,button{font-size:16px;padding:6px;margin:6px 0;display:block}
-pre{background:#eee;padding:10px;white-space:pre-wrap}
+html{background:linear-gradient(135deg,#0f172a,#1e1b4b) fixed;min-height:100%}
+body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:620px;margin:40px auto;padding:28px;color:#e5e7eb;background:rgba(15,23,42,.85);border:1px solid #334155;border-radius:18px;box-shadow:0 20px 50px rgba(0,0,0,.4)}
+h1{font-size:2.3rem;margin:0 0 6px;background:linear-gradient(90deg,#22d3ee,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent}
+p{color:#94a3b8;line-height:1.55}
+p b{color:#e5e7eb}
+label{display:block;margin-top:16px;font-weight:600;font-size:.9rem;color:#cbd5e1}
+select{width:100%;font-size:16px;padding:10px 12px;margin:6px 0;background:#0b1220;color:#e5e7eb;border:1px solid #334155;border-radius:10px}
+select:focus{outline:2px solid #22d3ee}
+#hint{color:#22d3ee;display:block;margin:2px 0 10px}
+#warn{color:#fb7185;margin:4px 0}
+button{display:inline-block;font-size:16px;font-weight:600;padding:10px 22px;margin:10px 8px 0 0;border:none;border-radius:10px;cursor:pointer;transition:transform .1s}
+button:hover{transform:translateY(-1px)}
+#run{background:linear-gradient(90deg,#22d3ee,#a78bfa);color:#0b1220}
+#show{background:#1e293b;color:#e5e7eb;border:1px solid #334155}
+button:disabled{opacity:.5;cursor:not-allowed}
+pre{background:#0b1220;border:1px solid #334155;color:#a7f3d0;padding:14px;border-radius:10px;white-space:pre-wrap;min-height:1.5em;margin-top:18px;font-size:.9rem}
+#setup{color:#3b2f00;border-radius:10px;margin-bottom:14px}
+#setup a{color:#7a4b00}
 </style></head><body>
 <h1>Quant Studio</h1>
 <div id="setup" style="background:#fff3cd;padding:10px;display:none"></div>
