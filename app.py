@@ -1,5 +1,5 @@
-import glob, json, os
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import glob, json, os, subprocess, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 LLAMA_DIR = "C:/llama.cpp"
 MODELS_DIR = LLAMA_DIR + "/models"
@@ -13,21 +13,51 @@ select,button{font-size:16px;padding:6px;margin:6px 0;display:block}
 pre{background:#eee;padding:10px;white-space:pre-wrap}
 </style></head><body>
 <h1>Quant Studio</h1>
+<div id="setup" style="background:#fff3cd;padding:10px;display:none"></div>
 <p>In development. Offline, CPU-only model compression.</p>
+<p><b>What this does:</b> it makes a smaller copy of an AI model so it can run on an ordinary computer. Smaller copies lose a little quality. Your original file is never changed.</p>
+<p><b>How to use it:</b> 1) pick a model, 2) pick a level, 3) press Quantize. If you are not sure, keep Q4_K_M.</p>
 <label>Model</label><select id="model"></select>
-<label>Quantization level</label><select id="level"></select>
-<button id="go">Show command</button>
+<label>Quantization level (smaller number = smaller file, lower quality)</label><select id="level"></select>
+<small id="hint"></small>
+<button id="show">Show command</button>
+<button id="run">Quantize</button>
 <pre id="out"></pre>
 <script>
+const HELP = {Q8_0:'Largest. Closest to the original.', Q6_K:'Large. Very close to the original.', Q5_K_M:'Good quality, a bit smaller.', Q4_K_M:'The usual balance of size and quality. Start here.', Q3_K_M:'Smaller. Some quality loss.', Q3_K_S:'Smaller still. More quality loss.', Q2_K:'Smallest. Noticeable quality loss.'};
+function outName(){ return model.value.replace('.gguf','') + '-' + level.value + '.gguf'; }
+level.onchange = () => { hint.textContent = HELP[level.value] || ''; };
 fetch('/api/info').then(r=>r.json()).then(info=>{
   info.models.forEach(m=>model.add(new Option(m.name+' ('+m.mb+' MB)', m.name)));
   info.levels.forEach(l=>level.add(new Option(l, l)));
   window.llamaDir = info.llama_dir;
+  level.value = 'Q4_K_M'; level.onchange();
+  if (!info.llama_ok) {
+    setup.style.display = 'block';
+    setup.innerHTML = '<b>Setup needed:</b> llama.cpp was not found in ' + info.llama_dir + '. Quant Studio needs it to do the work. Download the Windows CPU build from <a href="https://github.com/ggml-org/llama.cpp/releases" target="_blank">the llama.cpp releases page</a> (look for "win" and "cpu"), extract it to that folder, then refresh this page.';
+    run.disabled = true;
+  }
 });
-go.onclick=()=>{
-  out.textContent = window.llamaDir+'/llama-quantize.exe '+model.value+' output-'+level.value+'.gguf '+level.value;
+show.onclick=()=>{
+  out.textContent = window.llamaDir+'/llama-quantize.exe '+model.value+' '+outName()+' '+level.value;
+};
+run.onclick=async()=>{
+  run.disabled = true;
+  out.textContent = 'Running... this can take a minute. Do not close this page.';
+  try {
+    const r = await fetch('/api/quantize', {method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({model: model.value, level: level.value})});
+    out.textContent = (await r.json()).message;
+  } catch(e) { out.textContent = 'Request failed: ' + e; }
+  run.disabled = false;
 };
 </script></body></html>"""
+
+def list_models():
+    return [{"name": os.path.basename(f), "mb": round(os.path.getsize(f) / 1048576)}
+            for f in sorted(glob.glob(MODELS_DIR + "/*.gguf"))
+            if not os.path.basename(f).startswith("imatrix")]
 
 class H(BaseHTTPRequestHandler):
     def _send(self, body, ctype):
@@ -40,17 +70,40 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/api/info":
-            models = [{"name": os.path.basename(f),
-                       "mb": round(os.path.getsize(f) / 1048576)}
-                      for f in sorted(glob.glob(MODELS_DIR + "/*.gguf"))
-                      if not os.path.basename(f).startswith("imatrix")]
-            self._send(json.dumps({"models": models, "levels": LEVELS,
-                                   "llama_dir": LLAMA_DIR}), "application/json")
+            self._send(json.dumps({"models": list_models(), "levels": LEVELS,
+                                   "llama_dir": LLAMA_DIR,
+                                   "llama_ok": os.path.exists(LLAMA_DIR + "/llama-quantize.exe")}),
+                       "application/json")
         else:
             self._send(PAGE, "text/html; charset=utf-8")
+
+    def do_POST(self):
+        if self.path != "/api/quantize":
+            return self._send(json.dumps({"message": "Not found"}), "application/json")
+        size = int(self.headers.get("Content-Length", 0))
+        req = json.loads(self.rfile.read(size) or b"{}")
+        names = [m["name"] for m in list_models()]
+        if req.get("model") not in names or req.get("level") not in LEVELS:
+            return self._send(json.dumps({"message": "Invalid model or level."}), "application/json")
+        src = MODELS_DIR + "/" + req["model"]
+        out_name = req["model"].replace(".gguf", "") + "-" + req["level"] + ".gguf"
+        dst = MODELS_DIR + "/" + out_name
+        if os.path.exists(dst):
+            msg = out_name + " already exists. Nothing was changed."
+        else:
+            t0 = time.time()
+            p = subprocess.run([LLAMA_DIR + "/llama-quantize.exe", src, dst, req["level"]],
+                               capture_output=True, text=True)
+            took = round(time.time() - t0)
+            if p.returncode == 0 and os.path.exists(dst):
+                mb = round(os.path.getsize(dst) / 1048576)
+                msg = "Done in " + str(took) + "s. Wrote " + out_name + " (" + str(mb) + " MB)."
+            else:
+                msg = "Failed (exit " + str(p.returncode) + "):\n" + (p.stdout + p.stderr)[-800:]
+        self._send(json.dumps({"message": msg}), "application/json")
 
     def log_message(self, *a):
         pass
 
 print("Open http://localhost:8765  (Ctrl+C to stop)")
-HTTPServer(("127.0.0.1", 8765), H).serve_forever()
+ThreadingHTTPServer(("127.0.0.1", 8765), H).serve_forever()
